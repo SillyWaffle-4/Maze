@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Infinite Crossroad</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Courier New', monospace; }
+        canvas { display: block; }
+        
+        #ui-container {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            pointer-events: none;
+        }
+
+        .status-text {
+            color: #111;
+            font-size: 10px;
+            letter-spacing: 8px;
+            text-transform: uppercase;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 20px;
+            pointer-events: auto;
+        }
+
+        button {
+            background: transparent;
+            border: 1px solid #222;
+            color: #444;
+            padding: 8px 16px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            transition: all 0.3s;
+        }
+
+        button:hover {
+            background: #111;
+            color: #888;
+            border-color: #444;
+            box-shadow: 0 0 10px rgba(255,255,255,0.1);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-container">
+        <div class="status-text">SIGNAL_LOST_RECONNECTING...</div>
+        <div class="button-row">
+            <button onclick="giveHint()">GET HINT</button>
+            <button onclick="showInstructions()">INSTRUCTIONS</button>
+        </div>
+    </div>
+    
+    <canvas id="mazeCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('mazeCanvas');
+const ctx = canvas.getContext('2d');
+
+// --- TROLL LOGIC ---
+function giveHint() {
+    window.open("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "_blank");
+}
+
+function showInstructions() {
+    window.open("https://www.youtube.com/shorts/LNew965FXZs", "_blank");
+}
+
+// --- ENGINE CONFIG ---
+const tileSize = 70;
+const mazeSize = 101; 
+const center = Math.floor(mazeSize / 2);
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let maze = [];
+let player = { x: center, y: center };
+let shake = 0;
+
+function initMaze() {
+    maze = Array.from({ length: mazeSize }, () => Array(mazeSize).fill(1));
+    
+    // Force a 4-way crossroad at the exact center
+    maze[center][center] = 0;
+    maze[center-1][center] = 0;
+    maze[center+1][center] = 0;
+    maze[center][center-1] = 0;
+    maze[center][center+1] = 0;
+
+    function carve(x, y) {
+        const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]].sort(() => Math.random() - 0.5);
+        for (let [dx, dy] of dirs) {
+            let nx = x + dx * 2, ny = y + dy * 2;
+            if (nx > 0 && nx < mazeSize - 1 && ny > 0 && ny < mazeSize - 1 && maze[ny][nx] === 1) {
+                maze[y + dy][x + dx] = 0;
+                maze[ny][nx] = 0;
+                carve(nx, ny);
+            }
+        }
+    }
+    carve(center-1, center);
+    carve(center+1, center);
+    carve(center, center-1);
+    carve(center, center+1);
+}
+
+function draw() {
+    const driftX = (Math.random() - 0.5) * shake;
+    const driftY = (Math.random() - 0.5) * shake;
+
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const offsetX = (canvas.width / 2 - (player.x * tileSize + tileSize / 2)) + driftX;
+    const offsetY = (canvas.height / 2 - (player.y * tileSize + tileSize / 2)) + driftY;
+
+    ctx.save();
+    ctx.translate(offsetX, offsetY);
+
+    const viewDist = 5;
+    for (let y = player.y - viewDist; y <= player.y + viewDist; y++) {
+        for (let x = player.x - viewDist; x <= player.x + viewDist; x++) {
+            if (maze[y] && maze[y][x] === 1) {
+                ctx.fillStyle = "#0a0a0a"; 
+                ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+            }
+        }
+    }
+
+    ctx.fillStyle = "#fff";
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = "rgba(255,255,255,0.5)";
+    ctx.beginPath();
+    ctx.arc(player.x * tileSize + tileSize/2, player.y * tileSize + tileSize/2, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+    const lightRadius = tileSize * 1.8;
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = "black";
+    ctx.beginPath();
+    ctx.rect(0, 0, canvas.width, canvas.height);
+    ctx.arc(centerX, centerY, lightRadius, 0, Math.PI * 2, true);
+    ctx.fill();
+
+    const grad = ctx.createRadialGradient(centerX, centerY, lightRadius * 0.2, centerX, centerY, lightRadius);
+    grad.addColorStop(0, "transparent");
+    grad.addColorStop(1, "black");
+    ctx.fillStyle = grad;
+    ctx.fill();
+}
+
+window.addEventListener('keydown', e => {
+    let nx = player.x, ny = player.y;
+    if (e.key === 'ArrowUp') ny--;
+    if (e.key === 'ArrowDown') ny++;
+    if (e.key === 'ArrowLeft') nx--;
+    if (e.key === 'ArrowRight') nx++;
+
+    if (maze[ny] && maze[ny][nx] === 0) {
+        player.x = nx; player.y = ny;
+        
+        let dist = Math.sqrt(Math.pow(player.x - center, 2) + Math.pow(player.y - center, 2));
+        if (dist > 12) { 
+            player.x = center;
+            player.y = center;
+            shake = Math.min(shake + 0.2, 4); 
+        }
+        draw();
+    }
+});
+
+window.addEventListener('resize', () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    draw();
+});
+
+initMaze();
+draw();
+</script>
+</body>
+</html>
